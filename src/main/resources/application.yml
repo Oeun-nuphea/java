@@ -1,0 +1,31 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: demo
+  config:
+    # Load secrets from ./.env (like dotenv). Optional: in production, real env vars are used instead.
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      # "update" auto-syncs tables (like TypeORM synchronize: true). Use migrations in production.
+      ddl-auto: update
+    show-sql: true
+    open-in-view: false
+
+app:
+  jwt:
+    # HS256 needs at least 32 characters.
+    secret: ${JWT_SECRET}
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:60}
+  admin:
+    # Seeded on startup if no user with this email exists.
+    name: ${ADMIN_NAME:Admin}
+    email: ${ADMIN_EMAIL}
+    password: ${ADMIN_PASSWORD}
+

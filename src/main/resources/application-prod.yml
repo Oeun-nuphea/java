@@ -1,0 +1,22 @@
+# Production profile. Activate with: SPRING_PROFILES_ACTIVE=prod
+# Secrets have NO defaults here, so the app fails to start if any are missing.
+
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      # "validate" only checks that tables match the entities; it never changes the schema.
+      # On the very first deploy (empty database) set JPA_DDL_AUTO=update once, or add Flyway/Liquibase migrations.
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+    show-sql: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+  admin:
+    email: ${ADMIN_EMAIL}
+    password: ${ADMIN_PASSWORD}
+
