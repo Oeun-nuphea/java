@@ -8,8 +8,7 @@ spring:
     password: ${DB_PASSWORD}
   jpa:
     hibernate:
-      # "validate" only checks that tables match the entities; it never changes the schema.
-      # On the very first deploy (empty database) set JPA_DDL_AUTO=update once, or add Flyway/Liquibase migrations.
+      # Schema is created/updated by Flyway migrations on startup. Hibernate only validates.
       ddl-auto: ${JPA_DDL_AUTO:validate}
     show-sql: false
 

@@ -12,11 +12,20 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.Instant;
 
+/**
+ * Soft delete:
+ * - userRepository.delete(user) runs the UPDATE below instead of a real DELETE.
+ * - Every query on User (findAll, findById, findByEmail, existsByEmail, JPQL) skips deleted rows.
+ */
 @Entity
 @Table(name = "users")
+@SQLDelete(sql = "UPDATE users SET deleted_at = now() WHERE id = ?")
+@SQLRestriction("deleted_at IS NULL")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -29,7 +38,8 @@ public class User {
     @Column(nullable = false)
     private String name;
 
-    @Column(nullable = false, unique = true)
+    /** Unique among non-deleted users (partial unique index in V2 migration). */
+    @Column(nullable = false)
     private String email;
 
     /** BCrypt hash, never the raw password. */
@@ -43,4 +53,8 @@ public class User {
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
+
+    /** Null = active. Set by @SQLDelete when the user is deleted. */
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }

@@ -29,7 +29,7 @@ Built with Spring Boot 4, Java 21, PostgreSQL and JWT authentication.
 - Register / login with **JWT** (Bearer token)
 - Roles: `USER` and `ADMIN`
 - **Users** can create, read, update and delete **their own** notes
-- **Admins** can list users, view a user, view a user's notes, and delete a user (their notes are deleted too)
+- **Admins** can list users, view a user, view a user's notes, and delete a user (**soft delete** – the user disappears, their notes stay in the database but are unreachable)
 - First admin account is **seeded automatically** on startup from environment variables
 - Request validation (400 on invalid input)
 - **Swagger UI** for interactive API docs (enabled in dev, off in prod by default)
@@ -148,7 +148,7 @@ sudo -u postgres createdb demo
 sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres';"
 ```
 
-Tables are created automatically on first app start (`ddl-auto: update` in development).
+Tables are created automatically on first app start by **Flyway migrations** (see [Database migrations](#database-migrations-flyway)).
 
 ### 4. Download dependencies
 
@@ -193,7 +193,7 @@ spring:
 | `JWT_EXPIRATION_MINUTES` | ❌ | `60` | Token lifetime |
 | `PORT` | ❌ | `8080` | HTTP port |
 | `SPRING_PROFILES_ACTIVE` | ❌ | – | Set to `prod` in production |
-| `JPA_DDL_AUTO` | ❌ | `validate` (prod only) | Override schema mode in prod (see [Production](#production-deployment)) |
+| `JPA_DDL_AUTO` | ❌ | `validate` (prod only) | Hibernate schema mode in prod. Leave as `validate` – Flyway manages the schema |
 | `SWAGGER_ENABLED` | ❌ | `false` (prod only) | Set `true` to expose Swagger UI in prod |
 
 ### Example `.env`
@@ -335,14 +335,14 @@ Accessing another user's note returns **404**.
 | GET | `/users` | List all users |
 | GET | `/users/{id}` | Get a user |
 | GET | `/users/{id}/notes` | List a user's notes |
-| DELETE | `/users/{id}` | Delete a user and their notes (cannot delete yourself) |
+| DELETE | `/users/{id}` | Soft-delete a user (cannot delete yourself). Their email can be registered again |
 
 ### Validation rules
 
 | Field | Rule |
 |---|---|
 | `name` | required, max 100 |
-| `email` | required, valid email, unique |
+| `email` | required, valid email, unique among active users |
 | `password` | required, 8–72 chars |
 | `title` | required, max 200 |
 | `content` | optional, max 10 000 |
@@ -424,7 +424,53 @@ curl -s localhost:8080/users -H "Authorization: Bearer $ADMIN_TOKEN"
     │       └── dto/
     └── resources
         ├── application.yml           # base config (dev)
-        └── application-prod.yml      # production overrides
+        ├── application-prod.yml      # production overrides
+        ├── db/migration/             # Flyway SQL migrations (V1__init.sql, V2__..., ...)
+        └── static/docs.html          # Swagger UI with auto token
+```
+
+---
+
+## Database migrations (Flyway)
+
+The schema is managed by **Flyway** (like TypeORM / Prisma migrations). Hibernate runs with
+`ddl-auto: validate`: it only checks that the entities match the tables and **never changes** them.
+
+- Migrations live in `src/main/resources/db/migration/`.
+- They run **automatically on app startup**, in version order. No separate command is needed.
+- Applied migrations are recorded in the `flyway_schema_history` table.
+
+### Adding a change
+
+1. Change the entity (e.g. add a field to `Note.java`).
+2. Create the next migration file with the matching SQL:
+
+   ```
+   src/main/resources/db/migration/V2__add_pinned_to_notes.sql
+   ```
+   ```sql
+   ALTER TABLE notes ADD COLUMN pinned BOOLEAN NOT NULL DEFAULT FALSE;
+   ```
+3. Restart the app – Flyway applies `V2`, then Hibernate validates the result.
+
+### Rules
+
+- File name format: `V<version>__<description>.sql` – **two** underscores, e.g. `V3__create_tags.sql`.
+- **Never edit or delete a migration that has already run** (Flyway checks checksums and the app will fail to start). Fix mistakes with a new migration.
+- Unlike `typeorm migration:generate`, Flyway does **not** generate SQL from entities – you write it yourself.
+- There is no automatic "down"/revert in Flyway Community; write a new migration to undo a change.
+
+### Existing databases
+
+`spring.flyway.baseline-on-migrate: true` handles databases whose tables were created earlier
+(e.g. by Hibernate `ddl-auto: update`): Flyway marks them as version 1 and **skips** `V1__init.sql`,
+then applies `V2+` normally. On an empty database, `V1__init.sql` runs and creates all tables.
+
+Reset a **development** database completely (deletes all data):
+
+```sql
+DROP SCHEMA public CASCADE;
+CREATE SCHEMA public;
 ```
 
 ---
@@ -441,7 +487,7 @@ docker build -t demo .
 **Using your `.env` file:**
 
 ```bash
-docker run --rm -p 8080:8080 --env-file .env -e JPA_DDL_AUTO=update demo
+docker run --rm -p 8080:8080 --env-file .env demo
 ```
 
 **Or explicit variables:**
@@ -469,7 +515,7 @@ docker run --rm -p 8080:8080 \
 Set `SPRING_PROFILES_ACTIVE=prod`. This loads `application-prod.yml`, which:
 
 - has **no defaults** for secrets → the app refuses to start if any are missing
-- uses `ddl-auto: validate` → the schema is checked but **never modified**
+- runs Flyway migrations on startup, then uses `ddl-auto: validate` → Hibernate never modifies the schema
 - turns off SQL logging
 - disables Swagger UI and `/v3/api-docs` (override with `SWAGGER_ENABLED=true`)
 
@@ -484,13 +530,7 @@ Provide variables through your platform (never ship a `.env` inside the image):
 
 ### First deployment (empty database)
 
-`validate` fails if tables don't exist yet. For the **first** start only, set:
-
-```
-JPA_DDL_AUTO=update
-```
-
-then remove it. For long-term schema changes, adding migrations (Flyway or Liquibase) is recommended.
+Nothing special: Flyway runs `V1__init.sql` on the first start and creates all tables.
 
 ### Production checklist
 
@@ -513,7 +553,8 @@ then remove it. For long-term schema changes, adding migrations (Flyway or Liqui
 | `password authentication failed` after changing `.env` | Compose volume was created with old values – `docker compose down -v` then `up -d` (deletes data) |
 | `password authentication failed for user` | Wrong `DB_USERNAME` / `DB_PASSWORD` |
 | `database "demo" does not exist` | Docker: check `DB_NAME` matches `DB_URL`. Native: run `createdb demo` (see [Installation](#3-start-the-database)) |
-| `Schema-validation: missing table` (prod) | First deploy – set `JPA_DDL_AUTO=update` once |
+| `Schema-validation: missing table` / `missing column` | An entity changed without a matching Flyway migration – add `V<next>__....sql` |
+| `Validate failed: Migrations have failed validation` / checksum mismatch | An already-applied migration file was edited – revert the edit and add a new migration instead |
 | Startup error adding column `password` | Old `users` rows from an earlier version – clear the `users` table in dev |
 | `Port 8080 already in use` | Set `PORT=8081` in `.env` or stop the other process |
 | 401 on every request | Missing `Authorization: Bearer <token>` header, or token expired |
@@ -536,7 +577,8 @@ then remove it. For long-term schema changes, adding migrations (Flyway or Liqui
 | Constructor injection | Constructor injection (`@RequiredArgsConstructor` from Lombok) |
 | DTO + `class-validator` + `ValidationPipe` | `record` DTO + `@NotBlank`, `@Email` + `@Valid` |
 | TypeORM entity / repository | JPA `@Entity` / `JpaRepository` |
-| `synchronize: true` | `spring.jpa.hibernate.ddl-auto: update` |
+| `synchronize: true` | `spring.jpa.hibernate.ddl-auto: update` (not used here) |
+| TypeORM / Prisma migrations | Flyway – `src/main/resources/db/migration/V*__*.sql`, run on startup |
 | `@nestjs/config` + `.env` | `application.yml` + `spring.config.import: optional:file:.env[.properties]` |
 | `@nestjs/jwt` + `passport-jwt` | `spring-boot-starter-security-oauth2-resource-server` |
 | `@UseGuards(AuthGuard('jwt'))` | Global in `SecurityConfig` (`anyRequest().authenticated()`) |

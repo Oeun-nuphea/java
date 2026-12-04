@@ -1,6 +1,5 @@
 package com.example.demo.user;
 
-import com.example.demo.note.NoteRepository;
 import com.example.demo.user.dto.CreateUserDto;
 import com.example.demo.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +16,6 @@ import java.util.List;
 public class UserService {
 
     private final UserRepository userRepository;
-    private final NoteRepository noteRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Transactional(readOnly = true)
@@ -49,15 +47,16 @@ public class UserService {
         return userRepository.save(user);
     }
 
-    /** Deletes a user and all of their notes. Admins cannot delete themselves. */
+    /**
+     * Soft-deletes a user (sets deleted_at via @SQLDelete on User). Their notes stay in the database
+     * but are no longer reachable. Admins cannot delete themselves.
+     */
     @Transactional
     public void remove(Long id, Long currentUserId) {
         if (id.equals(currentUserId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot delete your own account");
         }
-        User user = getById(id);
-        noteRepository.deleteAllByOwnerId(user.getId());
-        userRepository.delete(user);
+        userRepository.delete(getById(id));
     }
 
     @Transactional(readOnly = true)
