@@ -14,12 +14,16 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
 
 @Entity
 @Table(name = "notes")
+@SQLDelete(sql = "UPDATE notes SET deleted_at = now() WHERE id = ?")
+@SQLRestriction("deleted_at IS NULL") // response only null of deleted 
 @Getter
 @Setter
 @NoArgsConstructor
@@ -46,5 +50,8 @@ public class Note {
     @UpdateTimestamp
     @Column(nullable = false)
     private Instant updatedAt;
+
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }
 

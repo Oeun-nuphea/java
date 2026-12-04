@@ -2,6 +2,12 @@ server:
   port: ${PORT:8080}
 
 spring:
+  web:
+    error:
+      # Keep error responses minimal (DevTools turns stack traces on by default in dev).
+      # Spring Boot 4 moved these from server.error.* to spring.web.error.*
+      include-stacktrace: never
+      include-path: never
   application:
     name: demo
   config:
