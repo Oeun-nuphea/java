@@ -20,3 +20,10 @@ app:
     email: ${ADMIN_EMAIL}
     password: ${ADMIN_PASSWORD}
 
+# Swagger is OFF in production by default. Set SWAGGER_ENABLED=true to turn it on.
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+

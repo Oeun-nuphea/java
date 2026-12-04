@@ -4,6 +4,8 @@ import com.example.demo.auth.dto.AuthResponse;
 import com.example.demo.auth.dto.LoginDto;
 import com.example.demo.user.dto.CreateUserDto;
 import com.example.demo.user.dto.UserResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -18,18 +20,21 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/auth")
+@Tag(name = "Auth")
 @RequiredArgsConstructor
 public class AuthController {
 
     private final AuthService authService;
 
     @PostMapping("/register")
+    @SecurityRequirements // public: no token needed
     @ResponseStatus(HttpStatus.CREATED)
     public AuthResponse register(@Valid @RequestBody CreateUserDto dto) {
         return authService.register(dto);
     }
 
     @PostMapping("/login")
+    @SecurityRequirements // public: no token needed
     public AuthResponse login(@Valid @RequestBody LoginDto dto) {
         return authService.login(dto);
     }

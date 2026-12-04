@@ -2,6 +2,7 @@ package com.example.demo.note;
 
 import com.example.demo.note.dto.NoteDto;
 import com.example.demo.note.dto.NoteResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,7 @@ import java.util.List;
 /** Notes of the currently logged-in user. */
 @RestController
 @RequestMapping("/notes")
+@Tag(name = "Notes", description = "Notes of the logged-in user")
 @RequiredArgsConstructor
 public class NoteController {
 

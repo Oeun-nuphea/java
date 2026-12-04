@@ -18,6 +18,7 @@
 
     <properties>
         <java.version>21</java.version>
+        <springdoc.version>3.2.1</springdoc.version>
     </properties>
 
     <dependencies>
@@ -25,6 +26,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+
+        <!-- Swagger UI + OpenAPI docs (like @nestjs/swagger) -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
         </dependency>
 
         <!-- DTO validation (like class-validator + ValidationPipe) -->
@@ -58,7 +66,7 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Auto-restart on change (like nest start --watch) -->
+        <!-- Auto-restart on change (like nest start in watch mode) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-devtools</artifactId>

@@ -32,6 +32,7 @@ Built with Spring Boot 4, Java 21, PostgreSQL and JWT authentication.
 - **Admins** can list users, view a user, view a user's notes, and delete a user (their notes are deleted too)
 - First admin account is **seeded automatically** on startup from environment variables
 - Request validation (400 on invalid input)
+- **Swagger UI** for interactive API docs (enabled in dev, off in prod by default)
 - Secrets loaded from `.env` locally, real environment variables in production
 
 ## Tech stack
@@ -41,6 +42,7 @@ Built with Spring Boot 4, Java 21, PostgreSQL and JWT authentication.
 | Language | Java 21 |
 | Framework | Spring Boot 4.2 (Spring Web MVC, Spring Security, Spring Data JPA, Validation) |
 | Auth | Spring Security OAuth2 Resource Server (JWT, HS256) |
+| API docs | springdoc-openapi (Swagger UI / OpenAPI 3) |
 | Database | PostgreSQL |
 | Build | Maven |
 | Other | Lombok, Spring DevTools |
@@ -53,8 +55,8 @@ Built with Spring Boot 4, Java 21, PostgreSQL and JWT authentication.
 |---|---|---|
 | JDK | 21 | `java -version` |
 | Maven | 3.9+ | `mvn -version` |
-| PostgreSQL | 14+ (or Docker) | `psql --version` |
-| Docker *(optional)* | any recent | `docker --version` |
+| PostgreSQL | 14+ (only if not using Docker) | `psql --version` |
+| Docker + Docker Compose *(recommended)* | any recent | `docker compose version` |
 
 ### Installing the tools (Linux)
 
@@ -81,26 +83,17 @@ sudo dnf install java-21-openjdk-devel maven
 sudo pacman -S jdk21-openjdk maven
 ```
 
-**PostgreSQL – option A: native install**
+**PostgreSQL – option A: Docker Compose (recommended, no install needed)**
+
+Nothing to install besides Docker – see [Start the database](#3-start-the-database).
+
+**PostgreSQL – option B: native install**
 
 ```bash
 # Debian / Ubuntu
 sudo apt install postgresql
 sudo systemctl enable --now postgresql
 ```
-
-**PostgreSQL – option B: Docker (no install needed)**
-
-```bash
-docker run -d --name demo-postgres \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=demo \
-  -p 5432:5432 \
-  postgres:17
-```
-
-> With option B the `demo` database is created automatically; you can skip "Create the database" below.
 
 ---
 
@@ -113,25 +106,49 @@ git clone <your-repo-url> demo
 cd demo
 ```
 
-### 2. Create the database
+### 2. Create your `.env`
 
 ```bash
-# native PostgreSQL
+cp .env.example .env
+```
+
+Then edit `.env` and fill in real values (see [Environment variables](#environment-variables-env)).
+The same file is used by **both** Docker Compose and Spring.
+
+### 3. Start the database
+
+**Option A – Docker Compose (recommended):**
+
+```bash
+docker compose up -d          # start Postgres in the background
+docker compose ps             # should show demo-postgres as "healthy"
+```
+
+Docker Compose reads `.env` automatically and creates the database `DB_NAME`
+with user `DB_USERNAME` / password `DB_PASSWORD`.
+
+| Command | What it does |
+|---|---|
+| `docker compose up -d` | Start Postgres |
+| `docker compose logs -f postgres` | Follow Postgres logs |
+| `docker compose stop` | Stop (keep container and data) |
+| `docker compose down` | Remove container (data kept in volume) |
+| `docker compose down -v` | Remove container **and delete all data** |
+| `docker compose exec postgres psql -U postgres -d demo` | Open a SQL shell |
+
+> The `POSTGRES_*` values are applied **only when the volume is first created**.
+> If you change `DB_USERNAME`, `DB_PASSWORD` or `DB_NAME` later, run `docker compose down -v` (deletes data) and start again.
+
+**Option B – native PostgreSQL:**
+
+```bash
 sudo -u postgres createdb demo
 
 # (optional) set a password for the postgres user
 sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres';"
 ```
 
-Tables are created automatically on first start (`ddl-auto: update` in development).
-
-### 3. Create your `.env`
-
-```bash
-cp .env.example .env
-```
-
-Then edit `.env` and fill in real values (see next section).
+Tables are created automatically on first app start (`ddl-auto: update` in development).
 
 ### 4. Download dependencies
 
@@ -171,14 +188,18 @@ spring:
 | `ADMIN_EMAIL` | ✅ | – | Email of the admin seeded on startup |
 | `ADMIN_PASSWORD` | ✅ | – | Password of the seeded admin (min 8 chars) |
 | `ADMIN_NAME` | ❌ | `Admin` | Display name of the seeded admin |
+| `DB_NAME` | ✅ (Docker Compose) | – | Database created by `docker-compose.yml`. Must match the name in `DB_URL` |
+| `DB_PORT` | ❌ | `5432` | Host port used by `docker-compose.yml`. If changed, update `DB_URL` too |
 | `JWT_EXPIRATION_MINUTES` | ❌ | `60` | Token lifetime |
 | `PORT` | ❌ | `8080` | HTTP port |
 | `SPRING_PROFILES_ACTIVE` | ❌ | – | Set to `prod` in production |
 | `JPA_DDL_AUTO` | ❌ | `validate` (prod only) | Override schema mode in prod (see [Production](#production-deployment)) |
+| `SWAGGER_ENABLED` | ❌ | `false` (prod only) | Set `true` to expose Swagger UI in prod |
 
 ### Example `.env`
 
 ```properties
+DB_NAME=demo
 DB_URL=jdbc:postgresql://localhost:5432/demo
 DB_USERNAME=postgres
 DB_PASSWORD=postgres
@@ -211,6 +232,7 @@ openssl rand -base64 48
 From the project root:
 
 ```bash
+docker compose up -d      # if the database is not running yet
 mvn spring-boot:run
 ```
 
@@ -243,6 +265,31 @@ mvn test
 ---
 
 ## API reference
+
+### Swagger UI
+
+Open **http://localhost:8080/swagger-ui.html** in your browser.
+
+| URL | Content |
+|---|---|
+| `/docs.html` | Swagger UI that **auto-applies the token** after login/register (recommended) |
+| `/swagger-ui.html` | Standard Swagger UI (manual Authorize) |
+| `/v3/api-docs` | OpenAPI JSON (import into Postman / Insomnia) |
+| `/v3/api-docs.yaml` | OpenAPI YAML |
+
+**Auto token (`/docs.html`):** run **POST /auth/login** (or `/auth/register`) with *Try it out* – the
+returned `accessToken` is applied to **Authorize** automatically and kept after page refresh.
+
+**Manual token (`/swagger-ui.html`):**
+
+1. Expand **Auth → POST /auth/login**, click **Try it out**, enter credentials (e.g. the admin from `.env`) and **Execute**.
+2. Copy `accessToken` from the response.
+3. Click **Authorize** (top right), paste the token (without `Bearer `), click **Authorize**.
+4. All other requests now send `Authorization: Bearer <token>`.
+
+Swagger is **disabled in production** (`prod` profile) unless `SWAGGER_ENABLED=true`.
+
+### Authentication header
 
 All endpoints except `/auth/register` and `/auth/login` require:
 
@@ -348,12 +395,14 @@ curl -s localhost:8080/users -H "Authorization: Bearer $ADMIN_TOKEN"
 ├── .env                      # local secrets (git-ignored)
 ├── .env.example              # template for .env (committed)
 ├── Dockerfile
+├── docker-compose.yml        # local Postgres for development
 ├── pom.xml                   # dependencies (like package.json)
 └── src/main
     ├── java/com/example/demo
     │   ├── DemoApplication.java      # entry point (like main.ts)
     │   ├── config
     │   │   ├── SecurityConfig.java   # JWT, route protection, password hashing
+    │   │   ├── OpenApiConfig.java    # Swagger / OpenAPI setup
     │   │   └── AdminSeeder.java      # creates the first admin on startup
     │   ├── auth                      # register / login / me
     │   │   ├── AuthController.java
@@ -422,6 +471,7 @@ Set `SPRING_PROFILES_ACTIVE=prod`. This loads `application-prod.yml`, which:
 - has **no defaults** for secrets → the app refuses to start if any are missing
 - uses `ddl-auto: validate` → the schema is checked but **never modified**
 - turns off SQL logging
+- disables Swagger UI and `/v3/api-docs` (override with `SWAGGER_ENABLED=true`)
 
 Provide variables through your platform (never ship a `.env` inside the image):
 
@@ -458,14 +508,18 @@ then remove it. For long-term schema changes, adding migrations (Flyway or Liqui
 |---|---|
 | `Could not resolve placeholder 'DB_URL'` (or another var) | `.env` missing, variable missing, or app not started from project root |
 | `app.jwt.secret must be at least 32 bytes for HS256` | Make `JWT_SECRET` longer |
-| `Connection to localhost:5432 refused` | PostgreSQL not running, wrong host/port in `DB_URL` |
+| `Connection to localhost:5432 refused` | PostgreSQL not running (`docker compose up -d`), wrong host/port in `DB_URL` |
+| `port is already allocated` on `docker compose up` | Another Postgres uses 5432 – stop it, or set `DB_PORT=5433` and `DB_URL=...localhost:5433/...` |
+| `password authentication failed` after changing `.env` | Compose volume was created with old values – `docker compose down -v` then `up -d` (deletes data) |
 | `password authentication failed for user` | Wrong `DB_USERNAME` / `DB_PASSWORD` |
-| `database "demo" does not exist` | Run `createdb demo` (see [Installation](#2-create-the-database)) |
+| `database "demo" does not exist` | Docker: check `DB_NAME` matches `DB_URL`. Native: run `createdb demo` (see [Installation](#3-start-the-database)) |
 | `Schema-validation: missing table` (prod) | First deploy – set `JPA_DDL_AUTO=update` once |
 | Startup error adding column `password` | Old `users` rows from an earlier version – clear the `users` table in dev |
 | `Port 8080 already in use` | Set `PORT=8081` in `.env` or stop the other process |
 | 401 on every request | Missing `Authorization: Bearer <token>` header, or token expired |
 | 403 on `/users` | Your token belongs to a `USER`, log in as admin |
+| Swagger UI returns 404 | Running with `prod` profile – set `SWAGGER_ENABLED=true`, or use `/swagger-ui.html` (not `/swagger`) |
+| Swagger "Try it out" returns 401 | Click **Authorize** and paste the token from `/auth/login` |
 | `release version 21 not supported` | Maven is using an older JDK – check `mvn -version` and `JAVA_HOME` |
 
 ---
@@ -489,6 +543,9 @@ then remove it. For long-term schema changes, adding migrations (Flyway or Liqui
 | `@Roles('admin')` + RolesGuard | `@PreAuthorize("hasRole('ADMIN')")` |
 | `@Req() req.user` | `@AuthenticationPrincipal Jwt jwt` |
 | `throw new NotFoundException()` | `throw new ResponseStatusException(HttpStatus.NOT_FOUND)` |
+| `@nestjs/swagger`, `SwaggerModule.setup()` | `springdoc-openapi-starter-webmvc-ui` (auto-configured) |
+| `@ApiTags('notes')` | `@Tag(name = "Notes")` |
+| `@ApiBearerAuth()` / `addBearerAuth()` | `@SecurityScheme` + `@SecurityRequirement` in `OpenApiConfig` |
 | `npm run start:dev` | `mvn spring-boot:run` (with DevTools) |
 | `npm run build` | `mvn clean package` |
 

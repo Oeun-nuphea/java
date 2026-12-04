@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!--
+  Custom Swagger UI page (served at /docs.html).
+  Same as /swagger-ui.html, plus: after a successful POST /auth/login or /auth/register,
+  the returned accessToken is automatically applied to "bearerAuth" (the Authorize button).
+  Uses the Swagger UI assets that springdoc already serves under /swagger-ui/.
+-->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Notes API - Swagger UI</title>
+    <link rel="stylesheet" href="/swagger-ui/swagger-ui.css">
+</head>
+<body>
+<div id="swagger-ui"></div>
+
+<script src="/swagger-ui/swagger-ui-bundle.js"></script>
+<script src="/swagger-ui/swagger-ui-standalone-preset.js"></script>
+<script>
+    // Must match the security scheme name in OpenApiConfig.BEARER_AUTH
+    const SECURITY_SCHEME = "bearerAuth";
+    const AUTH_PATHS = ["/auth/login", "/auth/register"];
+
+    function isAuthResponse(response) {
+        try {
+            const path = new URL(response.url, window.location.origin).pathname;
+            return response.ok && AUTH_PATHS.includes(path);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function extractToken(response) {
+        const body = response.body || response.obj || (response.text ? JSON.parse(response.text) : null);
+        return body && body.accessToken ? body.accessToken : null;
+    }
+
+    window.ui = SwaggerUIBundle({
+        url: "/v3/api-docs",
+        dom_id: "#swagger-ui",
+        deepLinking: true,
+        persistAuthorization: true, // keep the token after page refresh
+        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+        plugins: [SwaggerUIBundle.plugins.DownloadUrl],
+        layout: "StandaloneLayout",
+        responseInterceptor: function (response) {
+            if (isAuthResponse(response)) {
+                try {
+                    const token = extractToken(response);
+                    if (token) {
+                        window.ui.preauthorizeApiKey(SECURITY_SCHEME, token);
+                        console.info("Swagger: bearerAuth token applied automatically.");
+                    }
+                } catch (e) {
+                    console.error("Swagger: could not read accessToken from response", e);
+                }
+            }
+            return response;
+        }
+    });
+</script>
+</body>
+</html>
+

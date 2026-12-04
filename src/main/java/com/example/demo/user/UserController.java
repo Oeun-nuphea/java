@@ -3,6 +3,7 @@ package com.example.demo.user;
 import com.example.demo.note.NoteService;
 import com.example.demo.note.dto.NoteResponse;
 import com.example.demo.user.dto.UserResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +21,7 @@ import java.util.List;
 /** Admin-only user management (like a controller guarded with @Roles('admin')). */
 @RestController
 @RequestMapping("/users")
+@Tag(name = "Admin - Users", description = "Requires ADMIN role")
 @PreAuthorize("hasRole('ADMIN')")
 @RequiredArgsConstructor
 public class UserController {
